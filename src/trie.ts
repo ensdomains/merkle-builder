@@ -1,4 +1,4 @@
-import keccak256 from "@adraffy/keccak/256";
+import { keccak256 } from "@adraffy/keccak256";
 import { concat, toHex } from "viem";
 import { encodePath, encodeRlpBytes, encodeRlpList } from "./rlp.js";
 import { equalBytes } from "./utils.js";

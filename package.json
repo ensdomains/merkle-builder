@@ -61,6 +61,6 @@
 		"linea_getProof"
 	],
 	"dependencies": {
-		"@adraffy/keccak": "^1.3.4"
+		"@adraffy/keccak256": "^0.1.0"
 	}
 }
