@@ -1,4 +1,4 @@
-import keccak256 from "@adraffy/keccak/256";
+import { keccak256 } from "@adraffy/keccak256";
 import { bytesToHex, concat, hexToBytes } from "viem";
 
 export function followSlot(slot: bigint, key: Uint8Array): Uint8Array {

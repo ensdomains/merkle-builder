@@ -1,4 +1,4 @@
-import keccak256 from "@adraffy/keccak/256";
+import { keccak256 } from "@adraffy/keccak256";
 import { concat, type Hex, toHex } from "viem";
 import { SlotStorage } from "./storage.js";
 import {

@@ -1,4 +1,4 @@
-import keccak256 from "@adraffy/keccak/256";
+import { keccak256 } from "@adraffy/keccak256";
 import { concat, type Hex, toHex } from "viem";
 import { EthStorage, type EthStorageProof } from "./eth.js";
 import { decodePath, decodeRlpBytes, decodeRlpList, encodePath, encodeRlpBytes, encodeRlpList } from "./rlp.js";

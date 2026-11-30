@@ -5,7 +5,7 @@ import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import keccak256 from "@adraffy/keccak/256";
+import { keccak256 } from "@adraffy/keccak256";
 import { toHex } from "viem";
 import { EthStorage } from "../src/eth.js";
 import { EthRowStorage, type TrieRow } from "../src/rows.js";
