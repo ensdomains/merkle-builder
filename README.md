@@ -67,9 +67,9 @@ trieRows(eth.node); // every row of an in-memory trie (eg. to migrate an EthStor
 
 | store | names/s | rows written/s | peak RSS |
 | --- | --: | --: | --: |
-| `eth` &mdash; `EthStorage` (in memory) | 16,749 | | 2,473 MB |
-| `map` &mdash; `EthRowStorage` + `Map` | 21,137 | 75,814 | 2,999 MB |
-| `sqlite` &mdash; `EthRowStorage` + `bun:sqlite` (WAL) | 14,592 | 52,337 | 344 MB (69 MB after GC) |
+| `eth` &mdash; `EthStorage` (in memory) | 30,150 | | 2,236 MB |
+| `map` &mdash; `EthRowStorage` + `Map` | 28,439 | 102,003 | 3,192 MB |
+| `sqlite` &mdash; `EthRowStorage` + `bun:sqlite` (WAL) | 13,105 | 47,005 | 253 MB (52 MB after GC) |
 
 <sub>10,000 names per commit, 2,665,120 rows, same storage hash; the `map` store holds every row in memory</sub>
 
