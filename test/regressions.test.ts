@@ -43,7 +43,7 @@ describe("regressions", () => {
 		let a: MaybeNode;
 		for (let i = 0; i < 16; i++) a = insertLeaf(a, p(i, 0, 0), p(i + 1));
 		a = insertLeaf(a, p(5, 1, 0), p(99));
-		encodeNode(a); // populate cache
+		getRootHash(a); // populate refs
 		expect(deleteNode(a, p(5, 2, 0))).toBe(a);
 		expect(deleteNode(a, p(5, 0, 1))).toBe(a);
 	});
@@ -98,5 +98,20 @@ describe("regressions", () => {
 		const branch = isExtension(a) ? a.child : undefined;
 		// leaf = [0x20, 0x01] = c22001 (was wrapped as bytes: 83c22001)
 		expect(toHex(encodeNode(branch))).toBe(`0xd5c22001c22002${"80".repeat(15)}`);
+	});
+
+	test("getRootHash: cached refs (inline and hashed) give the same hash", () => {
+		// inline branch (< 32 bytes) as the root: hashed anyway, before and after its ref is cached
+		let a: MaybeNode;
+		a = insertLeaf(a, p(0), p(1));
+		a = insertLeaf(a, p(1), p(2));
+		const inline = keccak256(encodeNode(a), "bytes");
+		expect(getRootHash(a)).toStrictEqual(inline);
+		expect(getRootHash(a)).toStrictEqual(inline);
+		// hashed branch (>= 32 bytes)
+		for (let i = 2; i < 16; i++) a = insertLeaf(a, p(i), p(i + 1));
+		const hashed = keccak256(encodeNode(a), "bytes");
+		expect(getRootHash(a)).toStrictEqual(hashed);
+		expect(getRootHash(a)).toStrictEqual(hashed);
 	});
 });
