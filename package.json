@@ -1,6 +1,6 @@
 {
 	"name": "@ensdomains/merkle-builder",
-	"version": "0.3.0",
+	"version": "0.4.0",
 	"description": "Rebuild contract storage tries (Ethereum Merkle-Patricia, Linea sparse Merkle) and generate eth_getProof / linea_getProof",
 	"type": "module",
 	"exports": {
