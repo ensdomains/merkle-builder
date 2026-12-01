@@ -157,7 +157,7 @@ describe("trie", () => {
 			getRootHash(node);
 			const [, , path] = storage[0];
 			const next = insertLeaf(node, path, Uint8Array.of(0xff));
-			// sibling subtrees are shared and keep their cached hash
+			// sibling subtrees are shared and keep their cached ref
 			const shared = (next as any).children.filter(
 				(x: any, i: number) => x && i !== path[0],
 			);
@@ -165,7 +165,8 @@ describe("trie", () => {
 			for (const x of shared) {
 				expect((node as any).children.includes(x)).toBeTrue();
 			}
-			expect((next as any).hash).toBeUndefined();
+			for (const x of shared) expect(x.ref).toBeDefined();
+			expect((next as any).ref).toBeUndefined();
 		});
 
 		for (let i = 0; i < 5; i++) {

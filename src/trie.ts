@@ -3,13 +3,11 @@ import { concat, toHex } from "viem";
 import { encodePath, encodeRlpBytes, encodeRlpList } from "./rlp.js";
 import { equalBytes } from "./utils.js";
 
-export type LeafNode = { path: Uint8Array; data: Uint8Array };
-export type ExtensionNode = { path: Uint8Array; child: BranchNode };
-export type BranchNode = {
-	children: MaybeNode[];
-	cache?: Uint8Array; // encodeNode(), computed lazily
-	hash?: Uint8Array; // keccak256(cache), computed lazily
-};
+// ref: how a parent embeds the node, computed lazily (nodes are never modified in place):
+// the encoding if < 32 bytes, otherwise rlp(keccak256(encoding)) (33 bytes)
+export type LeafNode = { path: Uint8Array; data: Uint8Array; ref?: Uint8Array };
+export type ExtensionNode = { path: Uint8Array; child: BranchNode; ref?: Uint8Array };
+export type BranchNode = { children: MaybeNode[]; ref?: Uint8Array };
 
 export type Node = LeafNode | ExtensionNode | BranchNode;
 export type MaybeNode = Node | undefined;
@@ -49,10 +47,9 @@ function startsWith(path: Uint8Array, prefix: Uint8Array): boolean {
 
 export function copyNode<T extends MaybeNode>(node: T, copyPath = true): T {
 	if (isLeaf(node)) {
-		return newLeaf(
-			copyPath && node.path.length ? node.path.slice() : node.path,
-			node.data
-		) as T;
+		const copy = { ...node };
+		if (copyPath && copy.path.length) copy.path = copy.path.slice();
+		return copy;
 	} else if (isExtension(node)) {
 		const copy = { ...node };
 		if (copyPath && copy.path.length) copy.path = copy.path.slice();
@@ -163,36 +160,6 @@ export function insertLeaf(
 	}
 }
 
-export function extractNode(node: MaybeNode, path: Uint8Array): MaybeNode {
-	while (node) {
-		if (!path.length) return node;
-		if (isBranch(node)) {
-			node = node.children[path[0]];
-			path = path.subarray(1);
-		} else if (isExtension(node)) {
-			const part = node.path;
-			const i = common(path, part);
-			if (i === part.length) {
-				node = node.child;
-				path = path.subarray(i);
-			} else if (i === path.length) {
-				return { path: part.subarray(i), child: node.child };
-			} else {
-				return;
-			}
-		} else {
-			const part = node.path;
-			const i = common(path, part);
-			if (i === path.length) {
-				return { path: part.subarray(i), data: node.data };
-			} else {
-				return;
-			}
-		}
-	}
-	return;
-}
-
 // deletes every leaf whose path starts with path
 // returns the same node (by reference) when nothing was deleted
 export function deleteNode(node: MaybeNode, path: Uint8Array): MaybeNode {
@@ -257,10 +224,7 @@ export function encodeNode(node: MaybeNode): Uint8Array {
 	if (!node) {
 		return RLP_NULL;
 	} else if (isBranch(node)) {
-		if (!node.cache) {
-			node.cache = encodeRlpList([...node.children.map(encodeNodeRef), RLP_NULL]);
-		}
-		return node.cache;
+		return encodeRlpList([...node.children.map(encodeNodeRef), RLP_NULL]);
 	} else if (isExtension(node)) {
 		return encodeRlpList([
 			encodeRlpBytes(encodePath(node.path, false)),
@@ -274,32 +238,20 @@ export function encodeNode(node: MaybeNode): Uint8Array {
 	}
 }
 
-// a child < 32 bytes is embedded as is (rlp list), otherwise by hash (rlp bytes)
-function encodeNodeRef(node: MaybeNode) {
+// a child < 32 bytes is embedded as is (rlp list), otherwise by hash (rlp bytes); cached as node.ref
+function encodeNodeRef(node: MaybeNode): Uint8Array {
 	if (!node) return RLP_NULL;
+	if (node.ref) return node.ref;
 	const v = encodeNode(node);
-	return v.length < 32 ? v : encodeRlpBytes(hashNode(node, v));
-}
-
-// keccak256(encodeNode(node)), cached on branches
-function hashNode(node: Node, v = encodeNode(node)): Uint8Array {
-	if (!isBranch(node)) return keccak256(v);
-	if (!node.hash) node.hash = keccak256(v);
-	return node.hash;
-}
-
-export function clearCache(node: MaybeNode) {
-	if (isBranch(node)) {
-		node.cache = node.hash = undefined;
-		node.children.forEach(clearCache);
-	} else if (isExtension(node)) {
-		clearCache(node.child);
-	}
+	node.ref = v.length < 32 ? v : encodeRlpBytes(keccak256(v));
+	return node.ref;
 }
 
 // unlike child references, the root is always hashed (even if < 32 bytes)
 export function getRootHash(node: MaybeNode): Uint8Array {
-	return node ? hashNode(node) : HASH_NULL;
+	if (!node) return HASH_NULL;
+	const ref = encodeNodeRef(node);
+	return ref.length < 32 ? keccak256(ref) : ref.subarray(1);
 }
 
 export function toNibblePath(v: Uint8Array): Uint8Array {
@@ -319,18 +271,16 @@ export function getByteCount(
 	node: MaybeNode,
 	sizeOf = (v: Uint8Array) => v.length
 ): number {
-	if (!node) {
-		return 0;
-	} else if (isLeaf(node)) {
-		return sizeOf(node.path) + sizeOf(node.data);
+	if (!node) return 0;
+	const ref = node.ref ? sizeOf(node.ref) : 0;
+	if (isLeaf(node)) {
+		return ref + sizeOf(node.path) + sizeOf(node.data);
 	} else if (isExtension(node)) {
-		return sizeOf(node.path) + getByteCount(node.child, sizeOf);
+		return ref + sizeOf(node.path) + getByteCount(node.child, sizeOf);
 	} else {
 		return node.children.reduce(
 			(a, x) => a + getByteCount(x, sizeOf),
-			(node.cache ? sizeOf(node.cache) : 0) +
-				(node.hash ? sizeOf(node.hash) : 0) +
-				node.children.length
+			ref + node.children.length
 		);
 	}
 }

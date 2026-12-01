@@ -74,10 +74,10 @@ describe("inspect", () => {
 		expect(getByteCount(node, () => 1)).toBe(2 * 2 + 16);
 	});
 
-	test("getByteCount: includes cached encoding and hash", () => {
+	test("getByteCount: includes cached refs", () => {
 		const { node } = randomTrie(50);
 		const before = getByteCount(node);
-		getRootHash(node); // populates cache + hash on branches
+		getRootHash(node); // populates ref on branches
 		expect(getByteCount(node)).toBeGreaterThan(before);
 		expect(getByteCount(copyNode(node))).toBe(getByteCount(node));
 	});

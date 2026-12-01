@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { keccak256, toHex } from "viem";
 import { EthStorage } from "../src/eth.js";
 import {
+	copyNode,
 	deleteNode,
 	EMPTY_BYTES,
 	encodeNode,
@@ -43,7 +44,7 @@ describe("regressions", () => {
 		let a: MaybeNode;
 		for (let i = 0; i < 16; i++) a = insertLeaf(a, p(i, 0, 0), p(i + 1));
 		a = insertLeaf(a, p(5, 1, 0), p(99));
-		encodeNode(a); // populate cache
+		getRootHash(a); // populate refs
 		expect(deleteNode(a, p(5, 2, 0))).toBe(a);
 		expect(deleteNode(a, p(5, 0, 1))).toBe(a);
 	});
@@ -98,5 +99,35 @@ describe("regressions", () => {
 		const branch = isExtension(a) ? a.child : undefined;
 		// leaf = [0x20, 0x01] = c22001 (was wrapped as bytes: 83c22001)
 		expect(toHex(encodeNode(branch))).toBe(`0xd5c22001c22002${"80".repeat(15)}`);
+	});
+
+	test("getRootHash: cached refs (inline and hashed) give the same hash", () => {
+		// inline branch (< 32 bytes) as the root: hashed anyway, before and after its ref is cached
+		let a: MaybeNode;
+		a = insertLeaf(a, p(0), p(1));
+		a = insertLeaf(a, p(1), p(2));
+		const inline = keccak256(encodeNode(a), "bytes");
+		expect(getRootHash(a)).toStrictEqual(inline);
+		expect(getRootHash(a)).toStrictEqual(inline);
+		// hashed branch (>= 32 bytes)
+		for (let i = 2; i < 16; i++) a = insertLeaf(a, p(i), p(i + 1));
+		const hashed = keccak256(encodeNode(a), "bytes");
+		expect(getRootHash(a)).toStrictEqual(hashed);
+		expect(getRootHash(a)).toStrictEqual(hashed);
+	});
+
+	test("refs are cached on every node type and survive copies", () => {
+		let a: MaybeNode;
+		a = insertLeaf(a, p(1, 2, 3, 0, 4, 5, 6, 7), p(...Array(40).fill(1))); // hashed leaf
+		a = insertLeaf(a, p(1, 2, 3, 1, 4, 5, 6, 7), p(2)); // inline leaf
+		const hash = getRootHash(a);
+		if (!isExtension(a)) throw new Error("expected extension");
+		expect(a.ref).toBeDefined();
+		expect(a.child.ref).toBeDefined();
+		expect(a.child.children[0]?.ref).toHaveLength(33);
+		expect(a.child.children[1]?.ref?.length).toBeLessThan(32);
+		const copy = copyNode(a);
+		expect(copy.ref).toBe(a.ref);
+		expect(getRootHash(copy)).toStrictEqual(hash);
 	});
 });
