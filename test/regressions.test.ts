@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { keccak256, toHex } from "viem";
 import { EthStorage } from "../src/eth.js";
 import {
+	copyNode,
 	deleteNode,
 	EMPTY_BYTES,
 	encodeNode,
@@ -113,5 +114,20 @@ describe("regressions", () => {
 		const hashed = keccak256(encodeNode(a), "bytes");
 		expect(getRootHash(a)).toStrictEqual(hashed);
 		expect(getRootHash(a)).toStrictEqual(hashed);
+	});
+
+	test("refs are cached on every node type and survive copies", () => {
+		let a: MaybeNode;
+		a = insertLeaf(a, p(1, 2, 3, 0, 4, 5, 6, 7), p(...Array(40).fill(1))); // hashed leaf
+		a = insertLeaf(a, p(1, 2, 3, 1, 4, 5, 6, 7), p(2)); // inline leaf
+		const hash = getRootHash(a);
+		if (!isExtension(a)) throw new Error("expected extension");
+		expect(a.ref).toBeDefined();
+		expect(a.child.ref).toBeDefined();
+		expect(a.child.children[0]?.ref).toHaveLength(33);
+		expect(a.child.children[1]?.ref?.length).toBeLessThan(32);
+		const copy = copyNode(a);
+		expect(copy.ref).toBe(a.ref);
+		expect(getRootHash(copy)).toStrictEqual(hash);
 	});
 });

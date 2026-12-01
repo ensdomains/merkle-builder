@@ -165,9 +165,7 @@ describe("trie", () => {
 			for (const x of shared) {
 				expect((node as any).children.includes(x)).toBeTrue();
 			}
-			for (const x of shared) {
-				if (isBranch(x)) expect(x.ref).toBeDefined();
-			}
+			for (const x of shared) expect(x.ref).toBeDefined();
 			expect((next as any).ref).toBeUndefined();
 		});
 

@@ -3,14 +3,11 @@ import { concat, toHex } from "viem";
 import { encodePath, encodeRlpBytes, encodeRlpList } from "./rlp.js";
 import { equalBytes } from "./utils.js";
 
-export type LeafNode = { path: Uint8Array; data: Uint8Array };
-export type ExtensionNode = { path: Uint8Array; child: BranchNode };
-export type BranchNode = {
-	children: MaybeNode[];
-	// how a parent embeds this node, computed lazily:
-	// the encoding if < 32 bytes, otherwise rlp(keccak256(encoding)) (33 bytes)
-	ref?: Uint8Array;
-};
+// ref: how a parent embeds the node, computed lazily (nodes are never modified in place):
+// the encoding if < 32 bytes, otherwise rlp(keccak256(encoding)) (33 bytes)
+export type LeafNode = { path: Uint8Array; data: Uint8Array; ref?: Uint8Array };
+export type ExtensionNode = { path: Uint8Array; child: BranchNode; ref?: Uint8Array };
+export type BranchNode = { children: MaybeNode[]; ref?: Uint8Array };
 
 export type Node = LeafNode | ExtensionNode | BranchNode;
 export type MaybeNode = Node | undefined;
@@ -50,10 +47,9 @@ function startsWith(path: Uint8Array, prefix: Uint8Array): boolean {
 
 export function copyNode<T extends MaybeNode>(node: T, copyPath = true): T {
 	if (isLeaf(node)) {
-		return newLeaf(
-			copyPath && node.path.length ? node.path.slice() : node.path,
-			node.data
-		) as T;
+		const copy = { ...node };
+		if (copyPath && copy.path.length) copy.path = copy.path.slice();
+		return copy;
 	} else if (isExtension(node)) {
 		const copy = { ...node };
 		if (copyPath && copy.path.length) copy.path = copy.path.slice();
@@ -242,15 +238,13 @@ export function encodeNode(node: MaybeNode): Uint8Array {
 	}
 }
 
-// a child < 32 bytes is embedded as is (rlp list), otherwise by hash (rlp bytes); cached on branches
+// a child < 32 bytes is embedded as is (rlp list), otherwise by hash (rlp bytes); cached as node.ref
 function encodeNodeRef(node: MaybeNode): Uint8Array {
 	if (!node) return RLP_NULL;
-	const branch = isBranch(node);
-	if (branch && node.ref) return node.ref;
+	if (node.ref) return node.ref;
 	const v = encodeNode(node);
-	const ref = v.length < 32 ? v : encodeRlpBytes(keccak256(v));
-	if (branch) node.ref = ref;
-	return ref;
+	node.ref = v.length < 32 ? v : encodeRlpBytes(keccak256(v));
+	return node.ref;
 }
 
 // unlike child references, the root is always hashed (even if < 32 bytes)
@@ -277,16 +271,16 @@ export function getByteCount(
 	node: MaybeNode,
 	sizeOf = (v: Uint8Array) => v.length
 ): number {
-	if (!node) {
-		return 0;
-	} else if (isLeaf(node)) {
-		return sizeOf(node.path) + sizeOf(node.data);
+	if (!node) return 0;
+	const ref = node.ref ? sizeOf(node.ref) : 0;
+	if (isLeaf(node)) {
+		return ref + sizeOf(node.path) + sizeOf(node.data);
 	} else if (isExtension(node)) {
-		return sizeOf(node.path) + getByteCount(node.child, sizeOf);
+		return ref + sizeOf(node.path) + getByteCount(node.child, sizeOf);
 	} else {
 		return node.children.reduce(
 			(a, x) => a + getByteCount(x, sizeOf),
-			(node.ref ? sizeOf(node.ref) : 0) + node.children.length
+			ref + node.children.length
 		);
 	}
 }
